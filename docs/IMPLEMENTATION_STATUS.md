@@ -1,6 +1,6 @@
 # ProjectCTL — Implementation status and dependency ledger (2026-11-04)
 
-> **Current M6a handoff:** Section 11 (2026-11-28) assesses delivery readiness after merged G10–G12 and defines the finite next input-qualification decision. Sections 1–10 preserve their dated evidence, including the owner-approved G9A design-only protocol.
+> **Current M6a handoff:** Section 12 (2026-11-29) reconciles G14-P0–P3, including the operator-reported local KVM execution, and presents the finite G15 product-boundary decision. Sections 1–11 retain their dated scope and evidence.
 >
 > **Status snapshot, not a second roadmap or execution authority.** The [Blueprint](PROJECTCTL_BLUEPRINT.md) governs the overall product architecture and roadmap shape; [PROJECT_STATE.yaml](PROJECT_STATE.yaml) alone determines the active milestone (M6.0). Accepted ADRs govern bounded design decisions; evidence and approvals are separate. This index reconciles [main at 82f576632f35b68adced2e529768d72f7017fd3b](https://github.com/ehsanrs2/projectctl/commit/82f576632f35b68adced2e529768d72f7017fd3b) on 2026-11-04.
 
@@ -299,3 +299,59 @@ Compare three routes against H0–H6 and the owner's M6a-first priority:
 **G13 disposition:** `G13_M6A_LAB_CHAIN_REVIEWED_SOURCE_QUALIFICATION_BLOCKED`. G10–G12 do not change R0b C or the accepted ADR-039/040 designs. Stop incremental denylist expansion as the primary research path. The next meaningful decision is the scoped, independently observed D0 pilot under #124; once it qualifies, consider the narrowly bounded M6a local interface and release review. D1 remains a separate extension and M6b remains separately gated.
 
 `M6A_ACTUAL_SOURCE_NOT_ADMITTED`; `M6b P0–P4=NO_GO`; `R0b=C_FAIL_CLOSED`. No source access, user-data transfer, VM/root operation, worker/provider dispatch, runtime schema, migration or public CLI authorized by this review. #124 is deliberately left open.
+
+
+---
+
+## 12. 2026-11-29 — G15 delivery-boundary review after G14
+
+**Evidence baseline:** main `277c93ce83b942ef516cef58df5b1b27d9257ab7`, merged [#167](https://github.com/ehsanrs2/projectctl/pull/167). [Issue #124 evidence note](https://github.com/ehsanrs2/projectctl/issues/124#issuecomment-7252648172) records the owner-reported local execution. This section reconciles evidence and proposes a decision; it does not amend the Blueprint, ADR-039/040 or PROJECT_STATE.yaml.
+
+### 12.1 Evidence, including deviations and limits
+
+| Stage | Evidence | Classification |
+| --- | --- | --- |
+| G14-P0 [#164](https://github.com/ehsanrs2/projectctl/pull/164) | [Debian 11 CI](https://github.com/ehsanrs2/projectctl/actions/runs/46125860103), both ordinary user and capability-dropped root: exact synthetic extraction, image bytes equal, atime changed. Python 3.9 lacks deserialize. | Direct debugfs read of original image is not full nonmutation. Shared runner kernel, not independent VM |
+| G14-P1 [#165](https://github.com/ehsanrs2/projectctl/pull/165) | [CI](https://github.com/ehsanrs2/projectctl/actions/runs/46126044506), 2966 passed / 7 skipped; bounded O_NOATIME image copy, clone-only parser, full v2 fixture and exact G4, sampled source metadata equal; negative noatime-denial and wrong-pin tests | Synthetic downstream chain succeeds; sample equality and test-held pin are not full-window observation or provenance |
+| G14-P2 [#166](https://github.com/ehsanrs2/projectctl/pull/166) | [Dedicated CI](https://github.com/ehsanrs2/projectctl/actions/runs/46128755685), 2 passed; read-only bind denies open-for-write/truncate/chmod/utime; external preopened host FD still modifies a separate sacrificial file | Consumer boundary works for tested operations, source-wide writer exclusion does not follow |
+| G14-P3 [#167](https://github.com/ehsanrs2/projectctl/pull/167) | [PR CI](https://github.com/ehsanrs2/projectctl/actions/runs/46233790304), 2971 passed / 9 skipped; [postmerge CI](https://github.com/ehsanrs2/projectctl/actions/runs/46234222454), 2971 passed / 9 skipped, both jobs succeeded. Local runner head `763c434452015fa0412f5b95dcf9f708bddddf14`; owner reported capture, restart serial absence, read-only observer attachment, exact G4 match and final equal samples with both guests off | Actual local synthetic handoff executed under trusted host, not independently attested source admission |
+
+Local execution deviations: writer account had no sudo; root performed scoped mount/finalization and ordinary-user creation of fixture files was the prescribed substitute. The separate writer success marker was not supplied; exact capture is consistent with the final fixture, not a separately witnessed writer log or production RunStore transaction. Libvirt changed clone ownership; initial finish refused, then ownership of the clone only was restored and final finish succeeded. Preliminary manual lsof reported FUSE visibility warnings; do not treat an empty sampled result as complete FD inventory. No independent observer identity or continuous nonmutation attestation was supplied. Raw identifiers, source digests and private paths stay outside the public repository. Evidence retained; no further local operation or cleanup authorized by this review.
+
+### 12.2 Gate disposition
+
+| Gate | G14 contribution | Remaining before admission under existing M6a scope |
+| --- | --- | --- |
+| H0 scope, roles, privacy | Explicit owner authorization for bounded synthetic two-VM pilot; roles separated from ordinary guest writer | No real-input scope or privacy/retention acceptance; independently controlled observer not established |
+| H1 continuous writer exclusion | Writer shutdown, transient attachment gone, restart serial absent | Host-wide closed-world access policy including aliases, inherited FDs/mappings and restart controls not independently evidenced; P2 counterexample stands |
+| H2 supported detached input | Fixed synthetic rollback-v2 DB and Context, known reference; clone membership checked | Actual-source producer and supported detached candidate not established; WAL-default source remains excluded |
+| H3 nonmutation | Pre/post source digest and sampled metadata equality | No full-window independent evidence; transient changes and unseen aliases remain possible |
+| H4 identity/copy/custody | Precommitted synthetic reference and exact clone/G4 comparison in separate guest | Reference independence, protected retention and actual-source-to-copy identity not attested |
+| H5 consumer and privacy | Private G2–G4 exact synthetic result | Explicit actual-input/output approval, hard resource/containment review and release validation pending |
+| H6 refusal/recovery | Typed stops, targeted clone-only ownership correction and retained final evidence | Recovery/cleanup/incident policy for admitted real input not accepted |
+
+**G14 exit:** `G14_P3_LOCAL_SYNTHETIC_HANDOFF_EXECUTED_SOURCE_NOT_ADMITTED`. No additional hosted sandbox denylist or repeated KVM smoke test is the default next milestone.
+
+### 12.3 G15 decision: preserve source gate or separately review a detached-byte utility
+
+The existing accepted M6a scope remains strict: independently qualified nonmutating supported input, explicitly incomplete offline diagnosis, no authority. The following alternatives are **proposals**, not approvals:
+
+| Option | Delivery boundary | Required next decision |
+| --- | --- | --- |
+| A — retain current M6a source qualification | A real collector/copy acquisition only after H0–H4/H6 independently qualify the selected producer, storage controller and observer. Prefer one already detached rollback-v2 candidate, not active WAL. | Privately establish an independent observer/evidence principal, accepted trusted host TCB, controlled full-window storage/writer exclusion and an approved real-input/privacy scope. Then one finite qualification trial, not another same-admin smoke test. |
+| B — separately scoped caller-supplied detached-byte utility | Consider a **diagnostic-only consumer**, not a source collector or an admitted-source export. Caller delivers a bounded already-detached byte envelope to stdin. Consumer never discovers or opens a project, storage image, source DB path or WAL; makes no claim about how the caller obtained bytes. | Explicit owner/security decision to change the product boundary. Until accepted, this remains synthetic private research; it cannot bypass H0–H6 for existing M6a, bless an unsafe producer, or claim acquisition safety. Review privacy, resource limits, output semantics and separate command naming before implementation. |
+| C — stop at private research | Keep merged G2–G4 and G14 evidence without a released capability. | No further local trial or interface changes needed. |
+
+**Recommendation for owner review: B as a separate narrow product candidate**, if the immediate goal is usable offline diagnosis and not safe automatic source acquisition. It reuses the already implemented consumer, avoids claiming independence from a same-host administrator, and explicitly leaves automatic collection unsupported. If safe acquisition is an indispensable product requirement, choose A instead; B does not satisfy it. Neither option is authorized by the prior synthetic trial permission or by merging this evidence ledger.
+
+### 12.4 Candidate B design review checklist (not a public contract)
+
+Reuse the G4 exact stdin envelope only as a **private starting point**: `projectctl.m6a-g4a-stdin-input-v0`, exact keys format/project_id/run_id/db_b64/artifacts_b64, canonical base64, 32 MiB wire, 16 MiB rollback DB, at most 2 MiB per allowlisted Context/Verification/Evidence leaf (null for missing), 512-event bound in G2, 288 KiB output bound. G2 memory-only deserialize, no source path, live DB, WAL normalization or acquisition facility. Preserve typed refusal for malformed/oversize/unsupported inputs and no stdout on input refusal; partial stdout on broken pipe is not reversible and is not authority.
+
+Before implementation of any user-facing interface:
+1. Owner explicitly accepts the separate diagnostic-only scope and its non-anonymous local output (project/run IDs, digests and timestamps are correlatable), permitted caller input and privacy handling. Define and document the producer responsibility without offering instructions to read live operational DB/WAL or circumvent H gates.
+2. Review exact supported runtime and dependency versions, enforce practical CPU/memory/time bounds and no-network/no-source-path consumer boundary, including malformed SQLite/JSON, without treating parse success as proof of trust.
+3. Review public naming, schema and presentation separately from existing lab format; do not register or reuse `projectctl trace export` as though the ADR-039 collector had been delivered. No file destination or remote upload by default. Keep `source_origin=UNATTESTED`, `cross_store_epoch=UNATTESTED`, `source_current=UNKNOWN`, capture nonmutation/custody UNPROVEN, authority NONE, assessments empty and incomplete trace. No worker, retry, verification, delivery or execution authority.
+4. Only after explicit scope approval, implement a small isolated consumer candidate using existing G2–G4, with compatibility, resource, adversarial redaction, failure and full regression tests. Separate review of release/API contract and any actual-data trial; no public command or release in this ledger.
+
+**Standing state:** `M6A_ACTUAL_SOURCE_NOT_ADMITTED`, `M6b P0–P4=NO_GO`, `R0b=C_FAIL_CLOSED`. Issue #124 stays open; no new VM work, root changes, real input, source access or public CLI permission. This review records the decision required to proceed rather than unilaterally lowering the source gate.
