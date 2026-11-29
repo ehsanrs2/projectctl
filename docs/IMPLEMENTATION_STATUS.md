@@ -1,6 +1,6 @@
 # ProjectCTL — Implementation status and dependency ledger (2026-11-04)
 
-> **Current M6a handoff:** Section 12 (2026-11-29) reconciles G14-P0–P3, including the operator-reported local KVM execution, and presents the finite G15 product-boundary decision. Sections 1–11 retain their dated scope and evidence.
+> **Current M6a handoff:** Section 13 (2026-11-29) closes the G15-B1–B4 candidate qualification review and gives the finite restricted-local delivery decision. Sections 1–12 preserve their dated evidence and scope.
 >
 > **Status snapshot, not a second roadmap or execution authority.** The [Blueprint](PROJECTCTL_BLUEPRINT.md) governs the overall product architecture and roadmap shape; [PROJECT_STATE.yaml](PROJECT_STATE.yaml) alone determines the active milestone (M6.0). Accepted ADRs govern bounded design decisions; evidence and approvals are separate. This index reconciles [main at 82f576632f35b68adced2e529768d72f7017fd3b](https://github.com/ehsanrs2/projectctl/commit/82f576632f35b68adced2e529768d72f7017fd3b) on 2026-11-04.
 
@@ -355,3 +355,49 @@ Before implementation of any user-facing interface:
 4. Only after explicit scope approval, implement a small isolated consumer candidate using existing G2–G4, with compatibility, resource, adversarial redaction, failure and full regression tests. Separate review of release/API contract and any actual-data trial; no public command or release in this ledger.
 
 **Standing state:** `M6A_ACTUAL_SOURCE_NOT_ADMITTED`, `M6b P0–P4=NO_GO`, `R0b=C_FAIL_CLOSED`. Issue #124 stays open; no new VM work, root changes, real input, source access or public CLI permission. This review records the decision required to proceed rather than unilaterally lowering the source gate.
+
+
+---
+
+## 13. 2026-11-29 — G15-B4 final delivery-readiness review
+
+**Baseline:** main `d6f350d22b232d5645618fbc6ab018ff85fd4589`, merged B3 [#171](https://github.com/ehsanrs2/projectctl/pull/171). After #168 the owner explicitly chose B: develop and validate local diagnosis of already-detached bytes without Collector, live-source access or source-origin authority. This authorizes candidate implementation and synthetic validation, not real input, an installed public command or release. The active M6.0 state, Blueprint and ADR-039/040 remain unchanged.
+
+### 13.1 Final evidence reconciliation
+
+| Stage | Merged evidence | Disposition |
+| --- | --- | --- |
+| B1 [#169](https://github.com/ehsanrs2/projectctl/pull/169) | `85e2f60f4f0faba0c0dbb113f80bd184b6ccab4c`; [PR CI](https://github.com/ehsanrs2/projectctl/actions/runs/46240321811) and [postmerge CI](https://github.com/ehsanrs2/projectctl/actions/runs/46241097874), 2994 passed / 9 skipped, both jobs successful. 23 additional cases | Fixed opt-in pipe, isolated child interpreter, bounded input/worker/output, fixed refusal codes, byte-identical G4. OS resource limits and selected Python audit denials, not native sandbox |
+| B2 [#170](https://github.com/ehsanrs2/projectctl/pull/170) | `b0c39bdc5f208fed5f7aad4744d9a437d2158fb0`; [full CI](https://github.com/ehsanrs2/projectctl/actions/runs/46241400557) 2994 passed / 18 skipped; [dedicated CI](https://github.com/ehsanrs2/projectctl/actions/runs/46241400581) succeeded. Nine B2 cases opt-in, not lost regression coverage | Nine measured invocations exact G4 equality; four one-over-bound negatives, real timeout and reduced CPU-limit termination controls passed. Retain thresholds |
+| B3 [#171](https://github.com/ehsanrs2/projectctl/pull/171) | PR head `917a2d1a895a29b1fed869faa52dcdc521ae440f`; [PR CI](https://github.com/ehsanrs2/projectctl/actions/runs/46241930586) and [postmerge CI](https://github.com/ehsanrs2/projectctl/actions/runs/46242159735), 3027 passed / 18 skipped, both jobs successful; 33 additional cases. [Capacity rerun](https://github.com/ehsanrs2/projectctl/actions/runs/46241930653) succeeded | Independent stdlib-only nested output allowlist closes B1 extra-field presentation gap; exact G4 output retained across covered cases; no arbitrary native compromise claim |
+
+B3 capacity rerun: small wire 87,850 bytes, 0.37 s each, max RSS 43,600 KiB; 512-event wire 191,614 bytes, 0.37–0.39 s, max RSS 44,796 KiB; combined wire 30,272,390 bytes (DB 16,412,672 bytes, three 2,097,152-byte artifacts, 512 events), 0.62–0.67 s, max RSS 160,444 KiB. All nine invocations exact G4 comparison, all six negative/control cases passed. Near-capacity B2 and B3 timings are independent hosted-runner observations, not a causal speedup experiment. GNU time RSS is not aggregate simultaneous memory or address-space size. The padded fixture tests input volume, not worst-case parser complexity.
+
+### 13.2 Product boundary and release disposition
+
+| Requirement | Evidence / result |
+| --- | --- |
+| Useful local diagnosis from already-detached bytes | PASS for synthetic candidate: exact G4 deterministic result; incomplete/inconsistent and no assessments |
+| Bounded supported input and refusal | PASS for covered fixtures; 32 MiB wire, 16 MiB rollback DB, 2 MiB per artifact, 512 events; no WAL or path input |
+| Resource control | PASS for covered Linux worker and matrix; 512 MiB address space, 5 CPU s, 15 s input wait, 15 s worker timeout, 288 KiB output; not aggregate system limits or stdout deadline |
+| Presentation boundary | PASS for covered allowlist/cross-field/redaction negatives; IDs, digests, timestamps and other allowed fields remain correlatable, not guaranteed free of secrets/covert information |
+| Actual detached data and operational trust | NOT AUTHORIZED: owner must accept input responsibility, local data handling, destination/retention, trusted runtime/environment and explicit restrictions |
+| Native hostile-input containment | NOT QUALIFIED: Python audit hooks and child limits do not contain native compromise; no claim of safe third-party service or secret-bearing same-host isolation |
+| Installed public interface and compatibility | NOT IMPLEMENTED: current script is in scripts/, outside the wheel package; only existing projectctl entry point is installed. No stable public schema/command contract or installed-wheel acceptance evidence |
+| Collector / original M6a acquisition / M6b | NOT ADMITTED / NO_GO; G14 sampled and operator-reported evidence does not establish H0–H6 for real acquisition |
+
+**B4 candidate exit:** `G15B_CANDIDATE_VALIDATED_RESTRICTED_DELIVERY_DECISION_REQUIRED`. This is a finite review conclusion, not production release acceptance. No further VM/sandbox/capacity experiment is a default prerequisite for the restricted non-hostile-input candidate. No automatic version bump, tag, public command or release.
+
+### 13.3 Single consolidated owner decision for restricted delivery
+
+Recommend a narrowly scoped **restricted local developer utility**, clearly distinct from `projectctl trace export` and the existing public ExecutionTraceBundle schema. If the owner accepts the following operating boundary, authorize one packaging/interface implementation and synthetic acceptance PR (not actual-data execution or automatic release):
+
+- Only caller-supplied, lawfully authorized, already-detached and trusted-producer/non-hostile inputs; malformed data may fail closed. No Collector or instructions to acquire live DB/WAL; no actual source qualification inferred.
+- Run as an ordinary user in an explicitly trusted dedicated local environment, without valuable credentials or unrelated sensitive mounts; reviewed installation and supported Linux/CPython/SQLite runtime. No service endpoint, hostile third-party inputs, network or remote destinations.
+- Explicit local correlatable-data acknowledgement; stdout only, caller responsible for confidential destination, access and retention. No anonymity, secure deletion, provenance, authority or native containment guarantee.
+- Deliver a separate experimental/private installed diagnostic command or entry point, with clear naming and versioned input/output semantics (do not promote old LAB_ONLY envelope by cosmetic relabeling). Preserve all fixed nonauthorizing fields, incomplete/inconsistent and empty assessments, exact underlying trace, fail-closed resource and output checks. Do not register `projectctl trace export` or change the existing schema registry unless separately reviewed.
+- Verify packaging from a built wheel in a fresh environment outside the checkout, no hidden dependency on repository scripts; synthetic success/refusal/redaction/near-capacity parity and full regression. Keep version 0.41.0 and public release unchanged until separate acceptance. No real-data execution in that PR.
+
+If hostile arbitrary input is a product requirement, choose a separately reviewed native isolation boundary instead; do not claim that existing safeguards suffice. If the owner declines the restricted scope, stop with the validated candidate. Any actual-data pilot must be separately approved with its concrete input provenance responsibility and privacy scope; safe source acquisition remains the separate H-gated path.
+
+**Current standing state:** `M6A_ACTUAL_SOURCE_NOT_ADMITTED`, `M6b P0–P4=NO_GO`, `R0b=C_FAIL_CLOSED`. #124 remains open; G15 research implementation and candidate validation complete, restricted delivery scope and packaging/release approval pending. No new local VM work or real data required to decide this.
