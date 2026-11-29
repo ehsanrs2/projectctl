@@ -126,16 +126,15 @@ def no_attachments(path):
         if not vm:
             continue
         for inactive in (True, False):
-            for src in xml(vm, inactive).findall("./devices/disk/source"):
+            for src in xml(vm, inactive).findall("./devices/disk//source"):
                 f = src.get("file") or src.get("dev")
                 if not f:
                     continue
                 require(os.path.abspath(f) != str(path), "IMAGE_STILL_ATTACHED")
                 try:
                     s = os.stat(f)
-                except OSError:
-                    # An unrelated missing backing path is not a known alias.
-                    continue
+                except OSError as exc:
+                    raise RuntimeError("CONFIGURED_DISK_ALIAS_UNRESOLVED") from exc
                 require([s.st_dev, s.st_ino] != wanted, "IMAGE_ALIAS_ATTACHED")
 
 
@@ -168,6 +167,8 @@ def prepare(work, writer, observer):
     token = uuid.uuid4().hex[:12]
     root = Path("/var/lib/libvirt/images") / ("projectctl-g14-" + token)
     require(not root.exists(), "IMAGE_DIRECTORY_ALREADY_EXISTS")
+    print("PRIVATE_WORK=" + str(work), flush=True)
+    print("NEW_IMAGE_DIRECTORY=" + str(root), flush=True)
     run(["/usr/bin/mkdir", "-m", "0711", "--", root], sudo=True)
     run(["/usr/bin/chown", f"{os.geteuid()}:{os.getegid()}", "--", root], sudo=True)
     d = {"token": token, "writer": writer, "observer": observer,
@@ -270,6 +271,8 @@ def capture(work):
     no_open(image)
     no_attachments(image)
     # Only the clone will be attached to observer. Permit libvirt traversal.
+    for name in LEAVES:
+        (clone.parent / name).chmod(0o600)
     clone.parent.chmod(0o711)
     clone.chmod(0o400)
     d["clone_id"] = image_id(clone)
@@ -287,8 +290,10 @@ def extra_disk(serial, fs_uuid, readonly):
     require(link.is_symlink(), "EXTRA_DISK_SERIAL_NOT_PRESENT")
     disk = link.resolve(strict=True)
     require(re.fullmatch(r"/dev/vd[a-z]+", str(disk)), "UNEXPECTED_DEVICE_TYPE")
-    # Only the controller-selected new extra disk, never vda/system disk.
-    require(disk.name == "vdz", "EXTRA_DISK_TARGET_MISMATCH")
+    # QEMU target vdz need not become guest kernel name vdz. The exact
+    # unique serial, filesystem UUID, size and whole-disk checks are required.
+    require(disk.name != "vda" and stat.S_ISBLK(disk.stat().st_mode),
+            "SYSTEM_OR_NONBLOCK_DEVICE_REFUSED")
     info = json.loads(run(["/usr/bin/lsblk", "-b", "-J", "-o",
         "PATH,TYPE,SIZE,RO,SERIAL,FSTYPE,UUID,MOUNTPOINTS", disk]))
     devices = info["blockdevices"]
@@ -307,40 +312,46 @@ def extra_disk(serial, fs_uuid, readonly):
 
 
 def writer(serial, fs_uuid):
+    require(serial.startswith("g14w"), "WRITER_SERIAL_REQUIRED")
     disk = extra_disk(serial, fs_uuid, False)
-    with tempfile.TemporaryDirectory(prefix="g14-writer-") as directory:
-        mount = Path(directory)
+    # Never recursively clean a mountpoint: if umount fails, retain it and
+    # STOP so the operator can safely recover rather than deleting contents.
+    mount = Path(tempfile.mkdtemp(prefix="g14-writer-"))
+    mounted = False
+    try:
         run(["/usr/bin/mount", "-t", "ext4", "-o", "nodev,nosuid,noexec", disk, mount],
             sudo=True)
-        try:
-            require(run(["/usr/bin/findmnt", "-n", "-o", "SOURCE", "--mountpoint", mount])
-                    == str(disk), "MOUNT_IDENTITY_MISMATCH")
-            seed, target = mount / "seed", mount / "fixture"
-            require(seed.is_dir() and target.is_dir() and
-                    not seed.is_symlink() and not target.is_symlink(), "BAD_FIXTURE_TREE")
-            require(set(z.name for z in seed.iterdir()) == set(LEAVES) and
-                    not list(target.iterdir()), "UNEXPECTED_FIXTURE_MEMBERSHIP")
-            run(["/usr/bin/chown", f"{os.geteuid()}:{os.getegid()}", "--", target], sudo=True)
-            for name in LEAVES:
-                src = seed / name
-                s = src.lstat()
-                require(stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and
-                        0 < s.st_size <= (16 if name == LEAVES[0] else 2) * 1024**2,
-                        "BAD_SEED_LEAF")
-                with (target / name).open("xb") as f:
-                    f.write(src.read_bytes())
-                    f.flush()
-                    os.fsync(f.fileno())
-            # Remove only the two known synthetic seed leaves and empty directory.
-            run(["/usr/bin/rm", "--", *(seed / name for name in LEAVES)], sudo=True)
-            run(["/usr/bin/rmdir", "--", seed], sudo=True)
-            run(["/usr/bin/sync", "-f", target])
-        finally:
+        mounted = True
+        require(run(["/usr/bin/findmnt", "-n", "-o", "SOURCE", "--mountpoint", mount])
+                == str(disk), "MOUNT_IDENTITY_MISMATCH")
+        seed, target = mount / "seed", mount / "fixture"
+        require(seed.is_dir() and target.is_dir() and
+                not seed.is_symlink() and not target.is_symlink(), "BAD_FIXTURE_TREE")
+        require(set(z.name for z in seed.iterdir()) == set(LEAVES) and
+                not list(target.iterdir()), "UNEXPECTED_FIXTURE_MEMBERSHIP")
+        run(["/usr/bin/chown", f"{os.geteuid()}:{os.getegid()}", "--", target], sudo=True)
+        for name in LEAVES:
+            src = seed / name
+            s = src.lstat()
+            require(stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and
+                    0 < s.st_size <= (16 if name == LEAVES[0] else 2) * 1024**2,
+                    "BAD_SEED_LEAF")
+            with (target / name).open("xb") as f:
+                f.write(src.read_bytes())
+                f.flush()
+                os.fsync(f.fileno())
+        # Remove only the two known synthetic seed leaves and empty directory.
+        run(["/usr/bin/rm", "--", *(seed / name for name in LEAVES)], sudo=True)
+        run(["/usr/bin/rmdir", "--", seed], sudo=True)
+        run(["/usr/bin/sync", "-f", target])
+    finally:
+        if mounted:
             run(["/usr/bin/umount", "--", mount], sudo=True)
+        mount.rmdir()  # empty only, never recursive
     print("G14_P3_WRITER_FILES_WRITTEN_AND_UNMOUNTED")
 
-
 def observer(serial, fs_uuid, db_sha, ctx_sha, g4_sha, image_sha):
+    require(serial.startswith("g14o"), "OBSERVER_SERIAL_REQUIRED")
     for value in (db_sha, ctx_sha, g4_sha, image_sha):
         require(re.fullmatch(r"[a-f0-9]{64}", value), "INVALID_REFERENCE")
     disk = extra_disk(serial, fs_uuid, True)
@@ -373,6 +384,8 @@ def finish(work):
         no_open(path)
     p0, *_ = helpers()
     require(p0.image_sample(image) == d["source_sample"], "FINAL_SOURCE_SAMPLE_CHANGED")
+    require(p0.image_sample(clone)["sha256"] == d["source_sample"]["sha256"],
+            "FINAL_CLONE_BYTES_CHANGED")
     d["phase"] = "FINISHED_RETAINED"
     save(work, d)
     print("G14_P3_HOST_SAMPLES_EQUAL_BOTH_VMS_OFF")
