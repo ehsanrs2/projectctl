@@ -27,6 +27,7 @@ dev = [
 
 [project.scripts]
 projectctl = "projectctl.cli.entry:main"
+projectctl-detached-diagnostic = "projectctl.trace._g16_supervisor:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["projectctl"]
