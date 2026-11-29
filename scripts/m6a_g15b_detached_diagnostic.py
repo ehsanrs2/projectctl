@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import select
 import stat
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 _ACK = "--ack-detached-local-correlatable"
@@ -146,6 +148,125 @@ def _worker():
         return 3
 
 
+# Freeze the narrow G4 projection independently of the worker's models.
+# This is a presentation allowlist, not proof that allowed values are true
+# or free of covert information. No project/native schema imports in parent.
+_TRACE_KEYS = frozenset({
+    "schema_kind", "schema_version", "project_id", "run_id",
+    "observed_run_status", "completeness", "sources", "events", "findings",
+    "assessments",
+})
+_SOURCE_KEYS = frozenset({
+    "source_kind", "validation_state", "schema_version", "content_sha256",
+    "reason_code",
+})
+_SOURCE_VERSIONS = {
+    "context_manifest": (1, 2, 3),
+    "evidence_manifest": (1, 2),
+    "run_event_stream": (),
+    "run_manifest": (1, 2),
+    "run_record": (),
+    "verification_manifest": (1, 2),
+}
+_CORE = frozenset({"run_event_stream", "run_manifest", "run_record"})
+_STATUS = frozenset({
+    "planned", "preparing", "claimed", "running", "verifying",
+    "ready_to_integrate", "integrating", "awaiting_review", "passed",
+    "blocked_policy", "needs_decision", "failed", "cancelled", "abandoned",
+})
+_REASONS = frozenset({
+    "content_digest_mismatch", "cross_project_reference", "identity_mismatch",
+    "inconsistent_snapshot", "invalid_content", "missing_source",
+    "parent_digest_mismatch", "redacted_reference", "source_changed",
+    "source_unreadable", "unsupported_schema", "unsafe_source_path",
+})
+_CATEGORIES = frozenset({
+    "claim", "delivery", "integration", "lifecycle", "recovery",
+    "verification", "unclassified",
+})
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z", re.ASCII)
+_SHA = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
+_UTC = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]{1,6})?Z\Z", re.ASCII,
+)
+
+
+def _require(ok):
+    if not ok:
+        raise ValueError()
+
+
+def _positive_int(value):
+    return type(value) is int and 1 <= value <= 2**63 - 1
+
+
+def _matches(pattern, value):
+    return type(value) is str and pattern.fullmatch(value) is not None
+
+
+def _validate_trace(trace):
+    _require(type(trace) is dict and set(trace) == _TRACE_KEYS)
+    _require(trace["schema_kind"] == "projectctl.execution_trace_bundle"
+             and type(trace["schema_version"]) is int
+             and trace["schema_version"] == 1)
+    _require(_matches(_ID, trace["project_id"]) and _matches(_ID, trace["run_id"]))
+    _require(trace["observed_run_status"] in _STATUS)
+    _require(trace["completeness"] in ("incomplete", "inconsistent")
+             and trace["assessments"] == [])
+    sources = trace["sources"]
+    _require(type(sources) is list and len(sources) == len(_SOURCE_VERSIONS))
+    names = []
+    findings = []
+    inconsistent = False
+    for item in sources:
+        _require(type(item) is dict and set(item) == _SOURCE_KEYS)
+        kind = item["source_kind"]
+        _require(kind in _SOURCE_VERSIONS)
+        names.append(kind)
+        version = item["schema_version"]
+        digest = item["content_sha256"]
+        state = item["validation_state"]
+        reason = item["reason_code"]
+        versions = _SOURCE_VERSIONS[kind]
+        _require(version is None or (_positive_int(version) and bool(versions)))
+        _require(digest is None or _matches(_SHA, digest))
+        _require(state in ("present", "missing", "invalid", "unsupported", "stale"))
+        if kind in _CORE:
+            _require(state == "present")
+        if state == "present":
+            _require(reason is None and digest is not None)
+            _require(version in versions if versions else version is None)
+        else:
+            _require(reason in _REASONS)
+            if state == "missing":
+                _require(reason == "missing_source" and digest is None and version is None)
+            if state == "unsupported":
+                _require(reason == "unsupported_schema" and version is not None
+                         and version not in versions and digest is not None)
+            if state in ("invalid", "stale"):
+                inconsistent = True
+            findings.append({"reason_code": reason, "source_kind": kind})
+    _require(names == sorted(_SOURCE_VERSIONS))
+    _require(trace["findings"] == sorted(
+        findings, key=lambda x: (x["reason_code"], x["source_kind"])))
+    _require(trace["completeness"] == ("inconsistent" if inconsistent else "incomplete"))
+    events = trace["events"]
+    _require(type(events) is list and len(events) <= 512)
+    previous = 0
+    for event in events:
+        _require(type(event) is dict and set(event) == {
+            "sequence", "occurred_at", "category",
+        })
+        seq = event["sequence"]
+        _require(_positive_int(seq) and seq > previous)
+        previous = seq
+        _require(event["category"] in _CATEGORIES)
+        stamp = event["occurred_at"]
+        _require(_matches(_UTC, stamp))
+        datetime.fromisoformat(stamp)
+
+
 def _validate_output(raw):
     # Preserve exact existing private bytes; don't silently repair labels.
     if type(raw) is not bytes or not 1 <= len(raw) <= _OUTPUT_MAX:
@@ -158,11 +279,7 @@ def _validate_output(raw):
             value = doc[key]
             if type(value) is not type(expected) or value != expected:
                 raise ValueError()
-        trace = doc["trace"]
-        if (type(trace) is not dict
-                or trace.get("completeness") not in ("incomplete", "inconsistent")
-                or trace.get("assessments") != []):
-            raise ValueError()
+        _validate_trace(doc["trace"])
         canonical = (json.dumps(doc, sort_keys=True, ensure_ascii=False,
                                 separators=(",", ":"), allow_nan=False)
                      + "\n").encode("utf-8")
