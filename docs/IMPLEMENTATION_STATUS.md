@@ -1,6 +1,6 @@
 # ProjectCTL — Implementation status and dependency ledger (2026-11-04)
 
-> **Current M6a handoff:** Section 13 (2026-11-29) closes the G15-B1–B4 candidate qualification review and gives the finite restricted-local delivery decision. Sections 1–12 preserve their dated evidence and scope.
+> **Current handoff:** Section 14 (2026-11-29) reconciles G16/G17 and records the owner-selected practical validation priority. See [PILOT.1 plan](architecture/PILOT_1_PRODUCT_VALIDATION.md) and [PROJECT_STATE.yaml](PROJECT_STATE.yaml). Earlier sections retain their dated scope/evidence.
 >
 > **Status snapshot, not a second roadmap or execution authority.** The [Blueprint](PROJECTCTL_BLUEPRINT.md) governs the overall product architecture and roadmap shape; [PROJECT_STATE.yaml](PROJECT_STATE.yaml) alone determines the active milestone (M6.0). Accepted ADRs govern bounded design decisions; evidence and approvals are separate. This index reconciles [main at 82f576632f35b68adced2e529768d72f7017fd3b](https://github.com/ehsanrs2/projectctl/commit/82f576632f35b68adced2e529768d72f7017fd3b) on 2026-11-04.
 
@@ -401,3 +401,16 @@ Recommend a narrowly scoped **restricted local developer utility**, clearly dist
 If hostile arbitrary input is a product requirement, choose a separately reviewed native isolation boundary instead; do not claim that existing safeguards suffice. If the owner declines the restricted scope, stop with the validated candidate. Any actual-data pilot must be separately approved with its concrete input provenance responsibility and privacy scope; safe source acquisition remains the separate H-gated path.
 
 **Current standing state:** `M6A_ACTUAL_SOURCE_NOT_ADMITTED`, `M6b P0–P4=NO_GO`, `R0b=C_FAIL_CLOSED`. #124 remains open; G15 research implementation and candidate validation complete, restricted delivery scope and packaging/release approval pending. No new local VM work or real data required to decide this.
+
+
+---
+
+## 14. 2026-11-29 — G16/G17 disposition and practical validation priority
+
+- G16 [#173](https://github.com/ehsanrs2/projectctl/pull/173) merged at `33e45d5eb1d5774f6891c7998fdff094125297ee`. [Installed-wheel CI](https://github.com/ehsanrs2/projectctl/actions/runs/46243679390) 16 passed; [postmerge CI](https://github.com/ehsanrs2/projectctl/actions/runs/46244915276) 3035 passed / 26 skipped, SDK success. Restricted local candidate installed and synthetically accepted; no real data, release or source admission.
+- G17 [#174](https://github.com/ehsanrs2/projectctl/pull/174) merged at `4a52f43dd70a51feb3ebbf78015bb719d8492933`. [Installed-wheel and harness CI](https://github.com/ehsanrs2/projectctl/actions/runs/46245550785) 32 passed, synthetic technical marker; [postmerge CI](https://github.com/ehsanrs2/projectctl/actions/runs/46247353108) 3050 passed / 27 skipped, SDK success. Actual pilot has not run. Owner confirms no eligible real detached input presently exists.
+- Owner accepted the broad product-priority review: defer G17 and full M6 provenance research, validate the original governed development lifecycle with a small useful real project. Update the single active milestone authority to PILOT.1 as reviewed in this PR; earlier M6 acceptance and architecture constraints are not superseded.
+- Workload: mdcheck-pilot, a separate local Git repository and 12 task specifications for a Python Markdown validation CLI. [PILOT.1 plan](architecture/PILOT_1_PRODUCT_VALIDATION.md) defines independent acceptance, seed/preflight/one-task/bounded-development/evaluation stages, limits and measures. Repository seed and local readiness remain to be prepared; no Worker dispatch, spending, task claim or publication authorized by the roadmap change.
+- G17 remains blocked until an eligible pre-existing detached v1 wire and prior independent reference are available. An ordinary real RunStore with WAL does not satisfy this. G18 release not authorized. M6a actual source not admitted; M6b P0–P4 NO_GO; R0b C_FAIL_CLOSED. Issue #124 remains the separate source-gate record.
+
+The next concrete deliverable is the actual pilot seed and P1 preflight. Prioritize observed product blockers and independent final acceptance, not another speculative proof chain. Formal comparison with direct Codex is a separate controlled experiment, not an inference from this exploratory pilot.
