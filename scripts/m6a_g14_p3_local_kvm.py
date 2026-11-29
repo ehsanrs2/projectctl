@@ -245,6 +245,44 @@ def attach(work, role):
     print("G14_P3_" + d["phase"])
 
 
+def check_clone_membership(clone):
+    # Parse only the disposable clone, not the source. debugfs -R ls -p
+    # returns /inode/mode/uid/gid/name/size/ records.
+    for directory, expected in (
+        ("/", {".": "04", "..": "04", "lost+found": "04", "fixture": "04"}),
+        ("/fixture", {".": "04", "..": "04", LEAVES[0]: "10", LEAVES[1]: "10"}),
+    ):
+        listing = run(["/usr/sbin/debugfs", "-R", "ls -p " + directory, clone])
+        seen = {}
+        for line in listing.splitlines():
+            if not line.strip():
+                continue
+            fields = line.split("/")
+            require(len(fields) == 8 and fields[0] == fields[-1] == "",
+                    "UNEXPECTED_DEBUGFS_LISTING")
+            name, mode = fields[5], fields[2]
+            require(name not in seen and re.fullmatch(r"[0-7]{6}", mode),
+                    "UNEXPECTED_DIRECTORY_ENTRY")
+            seen[name] = mode[:2]
+        require(seen == expected, "IMAGE_MEMBERSHIP_MISMATCH")
+    for name in LEAVES:
+        output = run(["/usr/sbin/debugfs", "-R", "stat /fixture/" + name, clone])
+        require(re.search(r"\bLinks:\s+1\b", output), "LEAF_LINK_COUNT_MISMATCH")
+
+
+def writer_absent(serial):
+    require(re.fullmatch(r"g14w[a-f0-9]{12}", serial), "BAD_WRITER_SERIAL")
+    require(not os.path.lexists("/dev/disk/by-id/virtio-" + serial),
+            "WRITER_DISK_STILL_VISIBLE")
+    info = json.loads(run(["/usr/bin/lsblk", "-J", "-o", "SERIAL"]))
+    def walk(nodes):
+        for node in nodes:
+            require(node.get("serial") != serial, "WRITER_SERIAL_STILL_VISIBLE")
+            walk(node.get("children", []))
+    walk(info["blockdevices"])
+    print("G14_P3_RESTART_WRITER_DISK_ABSENT")
+
+
 def capture(work):
     d, root = load(work)
     require(d["phase"] == "WRITER_ATTACHED", "WRONG_PHASE")
@@ -262,6 +300,7 @@ def capture(work):
     p0, _, preview, extract, copy = helpers()
     before = p0.image_sample(image)
     clone = copy(image, root / "copy", before["sha256"])
+    check_clone_membership(clone)
     db, context = extract(clone)
     ref = reference(work, d)
     require([sha(db), sha(context), sha(preview(db, context)[0])] ==
@@ -364,6 +403,7 @@ def observer(serial, fs_uuid, db_sha, ctx_sha, g4_sha, image_sha):
         require(len(raw) == SIZE and sha(raw) == image_sha, "OBSERVER_IMAGE_MISMATCH")
         clone = work / "clone.raw"
         clone.write_bytes(raw)
+        check_clone_membership(clone)
         db, context = extract(clone)
         require([sha(db), sha(context), sha(preview(db, context)[0])] ==
                 [db_sha, ctx_sha, g4_sha], "OBSERVER_PRECOMMIT_MISMATCH")
@@ -403,6 +443,7 @@ def main():
     p.add_argument("observer")
     for name in ("attach-writer", "capture", "attach-observer", "finish"):
         sub.add_parser(name).add_argument("work", type=Path)
+    sub.add_parser("writer-absent").add_argument("serial")
     for name in ("writer", "observer"):
         p = sub.add_parser(name)
         p.add_argument("serial")
@@ -423,6 +464,8 @@ def main():
         finish(a.work)
     elif a.command == "writer":
         writer(a.serial, a.fs_uuid)
+    elif a.command == "writer-absent":
+        writer_absent(a.serial)
     else:
         observer(a.serial, a.fs_uuid, a.db_sha, a.ctx_sha, a.g4_sha, a.image_sha)
 
