@@ -57,7 +57,7 @@ jobs:
       - name: Test installed entry point against synthetic reference
         run: |
           export PROJECTCTL_G16_WHEEL_PYTHON="$G16_WORK/venv/bin/python"
-          python -m pytest -o addopts="" -q -s -rs tests/test_m60m6a_g16_installed_diagnostic.py
+          python -m pytest -o addopts="" -q -s -rs tests/test_m60m6a_g16_installed_diagnostic.py tests/test_m60m6a_g17_local_acceptance.py
       - name: Remove synthetic wheel and environment
         if: always()
         run: |
