@@ -9,7 +9,7 @@
 - **Independent evidence:** versioned contracts, verification, candidate/integration lineage and fail-closed handling of uncertain results.
 - **Read-only lifecycle observability:** `projectctl run audit` and optional monotonic `--measurements` on separately authorized stages, merged in [PR #126](https://github.com/ehsanrs2/projectctl/pull/126). Audit suggestions never dispatch or authorize retries.
 
-ProjectCTL is in active research and development. Support for one feature does not grant blanket permission to execute a Worker, migrate a real project, deploy a privileged policy, or export an authenticated Trace. **M6.0** is the active milestone per [PROJECT_STATE.yaml](docs/PROJECT_STATE.yaml). A fully trusted, coherent live-WAL M6 Trace Collector/CLI is **not** available; its current architecture gates remain fail-closed.
+ProjectCTL is in active research and development. Support for one feature does not grant blanket permission to execute a Worker, migrate a real project, deploy a privileged policy, or export an authenticated Trace. **PILOT.1 — Practical Product Validation** is the active milestone per [PROJECT_STATE.yaml](docs/PROJECT_STATE.yaml): validate the existing governed lifecycle on a small real software project before further product expansion. See the [pilot plan](docs/architecture/PILOT_1_PRODUCT_VALIDATION.md). M6 is deferred, not completed: the separately installed restricted detached diagnostic candidate passed synthetic acceptance, G17 awaits eligible input, and the trusted live-WAL Trace Collector remains fail-closed. No live execution or release permission follows from this priority change.
 
 ## Quick start — local inspection and development
 

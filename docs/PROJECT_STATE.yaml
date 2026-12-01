@@ -1,12 +1,10 @@
 schema_kind: projectctl.project_state
 schema_version: 1
 project_id: projectctl
-current_goal: Design and implement a deterministic, read-only trace and evaluation export over existing ProjectCTL run and verification evidence, preserving all human-managed execution authority and avoiding new worker privileges.
+current_goal: Validate the existing governed software-development lifecycle on a real, small, non-sensitive software project, measure practical utility, and fix only demonstrated blockers without weakening execution authority or source safety.
 active_milestone:
-  id: M6.0
-  title: Read-only Trace & Evaluation Export
+  id: PILOT.1
+  title: Practical Product Validation
   aliases:
-    - Execution Trace Export
-    - Evaluation Evidence Export
-    - Read-only Run Observability
+    - End-to-end Development Pilot
 updated_at: null

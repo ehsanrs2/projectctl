@@ -1681,7 +1681,7 @@ See `docs/architecture/M5_2B_CLOSURE_AUDIT.md`, `docs/architecture/POST_M5_2_ARC
 
 ### M6.0 — Read-only Trace & Evaluation Export
 
-**Active milestone — bounded contracts/private readers and synthetic feasibility evidence exist. The separate ADR-041 Post-D2 audit/measurements feature is now merged, but the M6.0 trusted Trace Collector/CLI, real W1 Seal, P0/P1 epoch source and safe R1 live-WAL Reader remain NO-GO.** See the [2026-11-04 ledger](IMPLEMENTATION_STATUS.md).
+**Deferred during PILOT.1 — bounded contracts/private readers and synthetic feasibility evidence exist. The separate ADR-041 Post-D2 audit/measurements feature is now merged, but the M6.0 trusted Trace Collector/CLI, real W1 Seal, P0/P1 epoch source and safe R1 live-WAL Reader remain NO-GO.** See the [2026-11-04 ledger](IMPLEMENTATION_STATUS.md).
 
 **Owner delivery-priority decision (2026-11-08; no change of M6.0 active milestone):**
 Ship the **M6a candidate first**, meaning a *strictly incomplete, offline-only,
@@ -1773,10 +1773,17 @@ The optional lifecycle audit and measurement interface (ADR-041) was **selective
 
 Post-merge follow-up [Issue #127](https://github.com/ehsanrs2/projectctl/issues/127) is **closed**, with scoped CLI telemetry-collision handling merged in [PR #129](https://github.com/ehsanrs2/projectctl/pull/129). Disposable Verification Seal/fencing/crash tests [W1c #131](https://github.com/ehsanrs2/projectctl/pull/131) also **merged as LAB_ONLY**; [Issue #130](https://github.com/ehsanrs2/projectctl/issues/130) is closed. The proposed redundant [P03-D1 PR #125](https://github.com/ehsanrs2/projectctl/pull/125) was **closed without merge**; independently governed P0 source admission, W1/P1 real publication/retention and P2 issuer decisions remain **OPEN in [Issue #124](https://github.com/ehsanrs2/projectctl/issues/124)**. P01/P02, W1c and synthetic P3i–P3n do not establish operational source provenance or custody. See [M6 index](architecture/INDEX.md) and [dated dependency ledger](IMPLEMENTATION_STATUS.md).
 
+### PILOT.1 — Practical Product Validation (2026-11-29 owner priority review)
+
+Return the delivery priority to the original governed development lifecycle: use the existing M0–M5 control plane to develop a useful, small, non-sensitive product in a separate local Git repository. The owner accepted this priority shift after G17 preparation because no eligible actual detached input exists. See [pilot plan](architecture/PILOT_1_PRODUCT_VALIDATION.md). The single active milestone is recorded in PROJECT_STATE.yaml; this is a sequencing decision, not a change to execution authority, safety invariants or the M6 source contracts.
+
+First freeze a real workload and independent acceptance criteria, then perform a read-only readiness check, one separately authorized end-to-end task and a bounded multi-task pilot. Measure human intervention, final product quality, quota/usage, verification, integration, recovery and time. Fix demonstrated blockers only. A later matched Direct-vs-CTL comparison requires an independently reviewed protocol and explicit resource authorization; one exploratory pilot is not comparative proof. No provider dispatch, task claim or spend authorized by this roadmap update alone.
+
+G15/G16 are retained as a validated restricted installed diagnostic candidate; G17 is prepared but blocked on eligible detached input and separate approval; G18 release is not approved. Ordinary WAL-based operational runs do not automatically supply a G17-compatible envelope. No acquisition shortcut, actual-source admission, M6b P0–P4 relaxation or R0b C reversal. Resume those workstreams only for an identified user need and a separately reviewed path. Preserve #124 as the M6 source-gate record.
+
 ### Deferred product directions
 
-The owner selected M6.0 after the accepted Post-M5.2 review. Other roadmap
-candidates remain deferred and are not implied by the active milestone:
+The owner previously selected M6.0 after the accepted Post-M5.2 review. During PILOT.1 the following roadmap candidates remain deferred and are not implied by the active milestone:
 
 - broader language-aware context discovery
 - additional worker providers
