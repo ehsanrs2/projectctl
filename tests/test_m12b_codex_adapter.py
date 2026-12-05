@@ -308,3 +308,73 @@ def test_codex_adapter_resumes_same_thread_after_checkpoint(tmp_path: Path):
     assert result.status.value == "implemented"
     assert CheckpointCodex.last.resumed_thread_id == "thr-original"
     assert CheckpointCodex.last.run_message.tool_name == "projectctl_checkpoint_resume"
+
+
+@pytest.mark.parametrize(
+    "prepared_version,reported_version,expected_version,same_digest",
+    [
+        ("0.160.0", "0.160.0", "0.160.0", True),
+        (
+            "0.160.0",
+            "0.160.0 (Ubuntu 24.4.0; x86_64) Konsole/230805 (projectctl; 0.41.0)",
+            "0.160.0",
+            True,
+        ),
+        (
+            "0.160.0",
+            "0.161.0 (Ubuntu 24.4.0; x86_64) Konsole/230805 (projectctl; 0.41.0)",
+            "0.161.0",
+            False,
+        ),
+        (
+            "0.160.0",
+            "0.160.0-rc.1 (Ubuntu 24.4.0; x86_64) Konsole/230805 (projectctl; 0.41.0)",
+            "0.160.0-rc.1",
+            False,
+        ),
+        (
+            "0.160.0",
+            "0.160.0+build.2 (Ubuntu 24.4.0; x86_64) Konsole/230805 (projectctl; 0.41.0)",
+            "0.160.0+build.2",
+            False,
+        ),
+        ("0.160.0", "0.160.0 unexpected suffix", "0.160.0 unexpected suffix", False),
+        ("0.160.0", "unrecognized runtime 0.160.0", "unrecognized runtime 0.160.0", False),
+    ],
+)
+def test_live_probe_preserves_real_version_drift_but_not_agent_decoration(
+    monkeypatch, prepared_version, reported_version, expected_version, same_digest,
+):
+    from dataclasses import replace
+    from projectctl.workers.capability_digest import effective_capability_digest
+    from projectctl.workers.codex import capabilities
+
+    monkeypatch.setattr(
+        capabilities, "_package_version",
+        lambda name: {
+            "openai-codex": "0.160.0",
+            "openai-codex-cli-bin": prepared_version,
+        }.get(name),
+    )
+
+    class DecoratedCodex(FakeCodex):
+        def __init__(self, *, config):
+            super().__init__(config=config)
+            self.metadata = SimpleNamespace(
+                serverInfo=SimpleNamespace(version=reported_version)
+            )
+
+        def thread_start(self, **kwargs):
+            pytest.fail("A capability probe must not create a worker thread")
+
+    adapter = CodexWorkerAdapter(
+        bindings_loader=lambda: replace(bindings(), Codex=DecoratedCodex)
+    )
+    before = adapter.version_capabilities()
+    after = adapter.probe()
+
+    assert before.runtime.runtime_version == prepared_version
+    assert after.runtime.runtime_version == expected_version
+    assert (
+        effective_capability_digest(before) == effective_capability_digest(after)
+    ) is same_digest

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -70,7 +71,20 @@ def _runtime_version(metadata: Any) -> str | None:
     if server is not None:
         value = getattr(server, "version", None)
         if value:
-            return str(value)
+            raw = str(value)
+            # SDK handshake metadata can expose the app-server user-agent
+            # tail in server_info.version, rather than a bare package version.
+            # Recognize the observed version/platform/terminal/client shape
+            # without dropping prerelease/build identifiers or arbitrary text.
+            match = re.fullmatch(
+                r"(?P<version>[0-9]+\.[0-9]+\.[0-9]+"
+                r"(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?)"
+                r" \([^()\r\n]+\) [^()\s]+/[^()\s]+"
+                r" \([^()\r\n]+\)",
+                raw,
+            )
+            # Unknown formats remain distinct and fail the digest comparison.
+            return match.group("version") if match else raw
     user_agent = getattr(metadata, "user_agent", None) or getattr(metadata, "userAgent", None)
     if isinstance(user_agent, str):
         for token in user_agent.split():
