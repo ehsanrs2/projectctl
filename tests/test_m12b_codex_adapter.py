@@ -378,3 +378,81 @@ def test_live_probe_preserves_real_version_drift_but_not_agent_decoration(
     assert (
         effective_capability_digest(before) == effective_capability_digest(after)
     ) is same_digest
+
+
+@pytest.mark.parametrize(
+    "terminal",
+    [
+        "gnome-terminal",
+        "gnome-terminal/3.50",
+        "Konsole/230805",
+        "unknown",
+        "dumb",
+        "xterm-256color",
+        "WindowsTerminal",
+        "WezTerm/2024.2",
+        "vscode/1.86.0",
+    ],
+)
+@pytest.mark.parametrize("client_suffix", ["", " (projectctl; 0.41.0)"])
+@pytest.mark.parametrize(
+    "runtime_version",
+    ["0.160.0", "0.161.0", "0.160.0-rc.1", "0.160.0+build.2"],
+)
+def test_live_probe_terminal_variants(
+    monkeypatch, terminal, client_suffix, runtime_version,
+):
+    # Exercise complete adapter probe/digest parity, not merely a regex.
+    from dataclasses import replace
+    from projectctl.workers.capability_digest import effective_capability_digest
+    from projectctl.workers.codex import capabilities
+
+    monkeypatch.setattr(
+        capabilities, "_package_version",
+        lambda name: {
+            "openai-codex": "0.160.0",
+            "openai-codex-cli-bin": "0.160.0",
+        }.get(name),
+    )
+    reported = (
+        f"{runtime_version} (Ubuntu 24.4.0; x86_64) "
+        f"{terminal}{client_suffix}"
+    )
+
+    class DecoratedCodex(FakeCodex):
+        def __init__(self, *, config):
+            super().__init__(config=config)
+            self.metadata = SimpleNamespace(
+                serverInfo=SimpleNamespace(version=reported)
+            )
+
+        def thread_start(self, **kwargs):
+            pytest.fail("A capability probe must not create a worker thread")
+
+    adapter = CodexWorkerAdapter(
+        bindings_loader=lambda: replace(bindings(), Codex=DecoratedCodex)
+    )
+    before = adapter.version_capabilities()
+    after = adapter.probe()
+    assert after.runtime.runtime_version == runtime_version
+    assert (
+        effective_capability_digest(before) == effective_capability_digest(after)
+    ) is (runtime_version == "0.160.0")
+
+
+@pytest.mark.parametrize(
+    "reported",
+    [
+        "0.160.0 unexpected suffix",
+        "0.160.0 (Ubuntu 24.4.0; x86_64) gnome-terminal/",
+        "0.160.0 (Ubuntu 24.4.0; x86_64) /3.50",
+        "0.160.0 (Ubuntu 24.4.0; x86_64) gnome-terminal extra",
+        "0.160.0 (Ubuntu 24.4.0; x86_64) gnome-terminal (projectctl; 0.41.0) extra",
+        "0.160.0 (Ubuntu 24.4.0; x86_64) gnome-terminal\n",
+    ],
+)
+def test_unknown_handshake_format_stays_distinct(reported):
+    from projectctl.workers.codex.adapter import _runtime_version
+
+    metadata = SimpleNamespace(serverInfo=SimpleNamespace(version=reported))
+    assert _runtime_version(metadata) == reported
