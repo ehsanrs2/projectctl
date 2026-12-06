@@ -74,13 +74,16 @@ def _runtime_version(metadata: Any) -> str | None:
             raw = str(value)
             # SDK handshake metadata can expose the app-server user-agent
             # tail in server_info.version, rather than a bare package version.
-            # Recognize the observed version/platform/terminal/client shape
+            # Codex user-agent terminal tokens need not carry a version;
+            # the optional final client suffix is independent of the runtime.
+            # See upstream openai/codex#60950 and terminal detection tests.
+            # Recognize the version/platform/terminal/client shape
             # without dropping prerelease/build identifiers or arbitrary text.
             match = re.fullmatch(
                 r"(?P<version>[0-9]+\.[0-9]+\.[0-9]+"
                 r"(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?)"
-                r" \([^()\r\n]+\) [^()\s]+/[^()\s]+"
-                r" \([^()\r\n]+\)",
+                r" \([^()\r\n]+\) [^()\s/]+(?:/[^()\s/]+)?"
+                r"(?: \([^()\r\n]+\))?",
                 raw,
             )
             # Unknown formats remain distinct and fail the digest comparison.
