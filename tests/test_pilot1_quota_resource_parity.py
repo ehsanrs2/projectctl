@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from projectctl.application import execution
+from projectctl.core.digest import digest
 from projectctl.core.enums import ResourceClass, RunTerminalReason, TaskType
 from projectctl.integrations.beads.task_store import BeadsTaskStore
 from projectctl.quota.checkpointing import evaluate_checkpoint
@@ -77,7 +78,32 @@ def test_imported_task_quota_is_consistent_across_execution_boundaries(
     )
 
     expected = None if allowed else RunTerminalReason.QUOTA_EXHAUSTED
-    assert execution._prepare_quota_reason(tmp_path, task_id) == expected
+    evidence = {}
+    assert execution._prepare_quota_reason(
+        tmp_path, task_id, rejection_evidence=evidence
+    ) == expected
+    if allowed:
+        assert evidence == {}
+    else:
+        assert evidence["quota_snapshot_digest"] == digest(snapshot)
+        assert evidence["quota_policy_digest"] == digest(policy)
+        assert evidence["declared_resource"] == declared.value
+        assert evidence["effective_resource"] == effective.value
+        assert evidence["requirement"] == getattr(
+            policy.resource_requirements, effective.value
+        ).model_dump(mode="json")
+        assert evidence["quota_stale"] is stale
+        assert evidence["eligible"] is (None if stale else False)
+        assert evidence["evaluated_at"] == NOW.isoformat()
+        assert evidence["snapshot_age_seconds"] == (901 if stale else 0)
+        if stale:
+            assert evidence["reason"] == "quota_stale"
+        elif ordinary is False:
+            assert evidence["reason"] == "ordinary_usage_denied"
+        elif five is None or weekly is None:
+            assert evidence["reason"] == "quota_unknown"
+        else:
+            assert evidence["reason"] == "quota_insufficient"
 
     # Legacy plan validation must preserve its base/context checks while
     # applying the same resource inference after those checks succeed.

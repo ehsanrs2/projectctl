@@ -2,10 +2,12 @@ import json
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
 
+from projectctl.application import execution
 from projectctl.application.execution import ExecutionPlanningBundle
 from projectctl.cli.entry import app
 from projectctl.core.digest import digest
@@ -31,6 +33,8 @@ from projectctl.schemas.capabilities import (
 )
 from projectctl.schemas.execution import ExecutionPlan
 from projectctl.schemas.task_claim import TaskClaim
+from projectctl.integrations.beads.task_store import BeadsTaskStore
+from projectctl.schemas.quota import QuotaSnapshot, QuotaWindow
 from projectctl.schemas.run import RunManifest, WorkerDescriptor
 from projectctl.storage.runs import RunStore
 from projectctl.workers.capability_digest import effective_capability_digest
@@ -82,8 +86,9 @@ class FakeClaimer:
         self.released.append(task_id)
 
 
+@pytest.mark.parametrize("quota_case", ["pass", "preclaim", "postclaim", "preclaim_io_error"])
 def test_prepare_and_abort_use_durable_run_state_and_external_worktree(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch, quota_case
 ):
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -193,16 +198,86 @@ def test_prepare_and_abort_use_durable_run_state_and_external_worktree(
         "projectctl.application.execution._assert_task_store_execution_capable",
         lambda root: None,
     )
-    monkeypatch.setattr(
-        "projectctl.application.execution._prepare_quota_reason",
-        lambda root, task_id: None,
+    # Use the real quota guard with deterministic task/provider inputs.
+    task = BeadsTaskStore(repo, client=object())._normalize(
+        {"id": "bd-1", "title": "Imported", "issue_type": "task", "status": "open"},
+        ready_ids={"bd-1"},
     )
+    policy = execution.load_project_config(repo).quota
+    sufficient = QuotaSnapshot(
+        provider="codex_app_server", account=policy.account, observed_at=NOW,
+        five_hour=QuotaWindow(remaining_ratio=0.9),
+        weekly=QuotaWindow(remaining_ratio=0.8),
+        ordinary_usage_allowed=True,
+    )
+    insufficient = sufficient.model_copy(update={
+        "five_hour": QuotaWindow(remaining_ratio=0.1)
+    })
+    readings = []
+    def read_quota(account):
+        assert account == policy.account
+        value = insufficient if (
+            quota_case.startswith("preclaim")
+            or (quota_case == "postclaim" and readings)
+        ) else sufficient
+        readings.append(value)
+        return value
+
+    monkeypatch.setattr(execution, "utc_now", lambda: NOW)
+    monkeypatch.setattr(execution, "read_current_quota", read_quota)
+    monkeypatch.setattr(
+        execution, "task_store_for_project",
+        lambda root: SimpleNamespace(get=lambda task_id: task),
+    )
+    if quota_case == "preclaim_io_error":
+        write_json = execution._atomic_json
+        def fail_diagnostic(path, value):
+            if path.name == "prepare-quota-rejection.json":
+                raise OSError("synthetic diagnostic write failure")
+            return write_json(path, value)
+        monkeypatch.setattr(execution, "_atomic_json", fail_diagnostic)
 
     prepared = runner.invoke(
         app,
         ["run", "prepare", "--project", str(repo), "--json"],
     )
+    if quota_case != "pass":
+        assert prepared.exit_code != 0, prepared.output
+        preclaim = quota_case.startswith("preclaim")
+        assert ("before" if preclaim else "during") + " task claim acquisition" in prepared.output
+        records = RunStore(repo).list()
+        assert len(records) == 1
+        record = records[0]
+        assert record.status == RunStatus.FAILED
+        assert record.terminal_reason == RunTerminalReason.QUOTA_EXHAUSTED
+        assert record.lease_owner is None
+        assert record.worker_thread_id is None
+        assert not Path(record.worktree_path).exists()
+        assert git(repo, "rev-parse", "HEAD") == base
+        assert claimer.claimed == ([] if preclaim else ["bd-1"])
+        assert claimer.released == ([] if preclaim else ["bd-1"])
+        assert len(readings) == (1 if preclaim else 2)
+        evidence_path = (
+            repo / ".projectctl" / "runs" / record.run_id / "prepare-quota-rejection.json"
+        )
+        if quota_case == "preclaim_io_error":
+            assert not evidence_path.exists()
+            assert "Quota rejection evidence could not be written" in prepared.output
+        else:
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            assert evidence["run_id"] == record.run_id
+            assert evidence["stage"] == ("preclaim" if preclaim else "postclaim")
+            assert evidence["execution_plan_digest"] == record.execution_plan_digest
+            assert evidence["scheduler_quota_snapshot_digest"] == plan.quota_snapshot_digest
+            assert evidence["quota_snapshot_digest"] == digest(insufficient)
+            assert evidence["effective_resource"] == "medium"
+            assert evidence["eligible"] is False
+            assert evidence["reason"] == "quota_insufficient"
+            assert evidence_path.stat().st_mode & 0o077 == 0
+        return
+
     assert prepared.exit_code == 0, prepared.output
+    assert len(readings) == 2
     payload = json.loads(prepared.output)
     run_id = payload["run"]["run_id"]
     worktree = Path(payload["worktree"]["path"])
@@ -210,6 +285,7 @@ def test_prepare_and_abort_use_durable_run_state_and_external_worktree(
     assert payload["run"]["status"] == "claimed"
     assert payload["run"]["task_id"] == "bd-1"
     assert worktree.exists()
+    assert not (repo / ".projectctl" / "runs" / run_id / "prepare-quota-rejection.json").exists()
     assert not worktree.is_relative_to(repo)
     assert git(repo, "rev-parse", "HEAD") == base
     assert claimer.claimed == ["bd-1"]
