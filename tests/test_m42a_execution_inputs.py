@@ -327,7 +327,7 @@ def _prepare_with_mutating_claim(tmp_path: Path, monkeypatch, *, mutate_dependen
     )
     monkeypatch.setattr(
         "projectctl.application.execution._prepare_quota_reason",
-        lambda root, task_id: None,
+        lambda root, task_id, **kwargs: None,
     )
     monkeypatch.setattr(
         "projectctl.application.execution_inputs.capture_task_snapshot",

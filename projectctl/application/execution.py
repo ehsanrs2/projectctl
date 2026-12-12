@@ -368,15 +368,90 @@ def _validate_plan_inputs(project_root: Path, plan: ExecutionPlan) -> RunTermina
 def _prepare_quota_reason(
     project_root: Path,
     task_id: str,
+    *,
+    rejection_evidence: dict | None = None,
 ) -> RunTerminalReason | None:
     task = task_store_for_project(project_root).get(task_id)
     config = load_project_config(project_root)
     quota = read_current_quota(config.quota.account)
     manager = QuotaManager(config.quota)
-    state = manager.state(quota, now=utc_now())
-    if state.stale or not manager.eligible_for_resource(effective_resource_class(task), state):
+    evaluated_at = utc_now()
+    state = manager.state(quota, now=evaluated_at)
+    resource = effective_resource_class(task)
+    # Preserve the existing fail-closed freshness check and short circuit.
+    eligible = None if state.stale else manager.eligible_for_resource(resource, state)
+    if state.stale or not eligible:
+        if rejection_evidence is not None:
+            requirement = getattr(config.quota.resource_requirements, resource.value, None)
+            if state.stale:
+                reason = "quota_stale"
+            elif state.ordinary_usage_allowed is False:
+                reason = "ordinary_usage_denied"
+            elif state.five_hour_effective is None or state.weekly_effective is None:
+                reason = "quota_unknown"
+            elif requirement is None:
+                reason = "resource_unknown"
+            else:
+                reason = "quota_insufficient"
+            # Capture the actual inputs to this decision, not a second quota read.
+            # Do not include raw provider errors, account credentials or task text.
+            rejection_evidence.update({
+                "task_id": task_id,
+                "observed_task_id": task.id,
+                "task_type": task.type.value,
+                "declared_resource": task.resource_class.value,
+                "effective_resource": resource.value,
+                "quota_policy_digest": digest(config.quota),
+                "quota_snapshot_digest": digest(quota),
+                "quota_provider": quota.provider,
+                "observed_at": quota.observed_at.isoformat(),
+                "evaluated_at": evaluated_at.isoformat(),
+                "snapshot_age_seconds": (evaluated_at - quota.observed_at).total_seconds(),
+                "max_snapshot_age_seconds": config.quota.max_snapshot_age_seconds,
+                "five_hour_reset_at": (
+                    quota.five_hour.reset_at.isoformat() if quota.five_hour.reset_at else None
+                ),
+                "weekly_reset_at": (
+                    quota.weekly.reset_at.isoformat() if quota.weekly.reset_at else None
+                ),
+                "quota_mode": state.mode.value,
+                "quota_stale": state.stale,
+                "ordinary_usage_allowed": state.ordinary_usage_allowed,
+                "five_hour_effective": state.five_hour_effective,
+                "weekly_effective": state.weekly_effective,
+                "requirement": requirement.model_dump(mode="json") if requirement else None,
+                "eligible": eligible,
+                "reason": reason,
+            })
         return RunTerminalReason.QUOTA_EXHAUSTED
     return None
+
+
+def _persist_prepare_quota_rejection(
+    run_dir: Path,
+    *,
+    plan: ExecutionPlan,
+    stage: str,
+    evidence: dict,
+) -> str:
+    """Best-effort private diagnostic after the authoritative failure is recorded."""
+    if not evidence:
+        return "Quota rejection evidence unavailable."
+    path = run_dir / "prepare-quota-rejection.json"
+    try:
+        _atomic_json(path, {
+            **evidence,
+            "schema_kind": "projectctl.prepare_quota_rejection",
+            "schema_version": 1,
+            "run_id": run_dir.name,
+            "stage": stage,
+            "execution_plan_digest": digest(plan),
+            "scheduler_quota_snapshot_digest": plan.quota_snapshot_digest,
+        })
+    except OSError:
+        # Diagnostic I/O must not change the terminal outcome or claim cleanup.
+        return "Quota rejection evidence could not be written."
+    return "Local quota rejection evidence: prepare-quota-rejection.json."
 
 
 def _claimer(project_root: Path):
@@ -500,7 +575,10 @@ def prepare_next_run(
                     f"{stale_reason.value}"
                 )
 
-        quota_reason = _prepare_quota_reason(root, plan.task_id)
+        quota_rejection: dict = {}
+        quota_reason = _prepare_quota_reason(
+            root, plan.task_id, rejection_evidence=quota_rejection
+        )
         if quota_reason is not None:
             store.transition(
                 run_id,
@@ -510,7 +588,10 @@ def prepare_next_run(
             )
             store.release_lease(run_id, owner=actor)
             raise StaleSnapshotError(
-                "Execution quota policy changed before task claim acquisition."
+                "Execution quota policy changed before task claim acquisition. "
+                + _persist_prepare_quota_rejection(
+                    run_dir, plan=plan, stage="preclaim", evidence=quota_rejection
+                )
             )
 
         claimer = _claimer(root)
@@ -640,7 +721,10 @@ def prepare_next_run(
                     f"{stale_after_claim.value}"
                 )
 
-        quota_reason = _prepare_quota_reason(root, plan.task_id)
+        quota_rejection: dict = {}
+        quota_reason = _prepare_quota_reason(
+            root, plan.task_id, rejection_evidence=quota_rejection
+        )
         if quota_reason is not None:
             release_ok = True
             try:
@@ -664,7 +748,10 @@ def prepare_next_run(
             )
             store.release_lease(run_id, owner=actor)
             raise StaleSnapshotError(
-                "Execution quota policy changed during task claim acquisition."
+                "Execution quota policy changed during task claim acquisition. "
+                + _persist_prepare_quota_rejection(
+                    run_dir, plan=plan, stage="postclaim", evidence=quota_rejection
+                )
             )
 
         try:
