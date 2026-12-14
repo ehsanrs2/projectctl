@@ -80,7 +80,9 @@ class BeadsClient:
         return (result.stdout or result.stderr).strip() or None
 
     def list_all(self) -> list[dict[str, Any]]:
-        return self.issue_list(self._run(["list", "--json"]))
+        # The default Beads list excludes closed issues and can be limited.
+        # Scheduler dependency resolution needs the completed predecessors.
+        return self.issue_list(self._run(["list", "--all", "--limit", "0", "--json"]))
 
     def list_ready(self) -> list[dict[str, Any]]:
         return self.issue_list(self._run(["ready", "--json"]))
