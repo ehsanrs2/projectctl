@@ -17,7 +17,12 @@ from projectctl.core.enums import (
     WorkerStrategyKind,
 )
 from projectctl.core.errors import CapabilityMismatchError
-from projectctl.schemas.execution import ExecutionPolicy, WorkerCheckpoint, WorkerRequest
+from projectctl.schemas.execution import (
+    ExecutionPolicy,
+    WorkerCheckpoint,
+    WorkerOutputPayload,
+    WorkerRequest,
+)
 from projectctl.schemas.quota import QuotaSnapshot, QuotaWindow
 from projectctl.schemas.run import WorkerDescriptor
 from projectctl.workers.codex.adapter import CodexBindings, CodexWorkerAdapter
@@ -47,12 +52,30 @@ class FakeConfig:
         self.kwargs = kwargs
 
 
+def assert_strict_output_schema(schema):
+    """Check all objects, including definitions referenced by array items."""
+    if isinstance(schema, dict):
+        if schema.get("type") == "object" or "properties" in schema:
+            properties = schema["properties"]
+            assert schema.get("additionalProperties") is False
+            required = schema.get("required")
+            assert isinstance(required, list)
+            assert len(required) == len(properties)
+            assert set(required) == set(properties)
+        for value in schema.values():
+            assert_strict_output_schema(value)
+    elif isinstance(schema, list):
+        for value in schema:
+            assert_strict_output_schema(value)
+
+
 class FakeThread:
     def __init__(self, owner):
         self.owner = owner
         self.id = "thr-test"
 
     def run(self, message, **kwargs):
+        assert_strict_output_schema(kwargs["output_schema"])
         self.owner.run_message = message
         self.owner.run_kwargs = kwargs
         return SimpleNamespace(
@@ -132,6 +155,33 @@ def request(strategy=WorkerStrategyKind.DIRECT, sandbox=ExecutionSandboxMode.WOR
     )
 
 
+def test_codex_output_schema_requires_every_response_field():
+    original = WorkerOutputPayload.model_json_schema()
+    schema = CodexWorkerAdapter._output_schema()
+    assert_strict_output_schema(schema)
+    assert set(schema["required"]) == {
+        "status", "summary", "blockers", "requested_permissions",
+        "suggested_verification",
+    }
+    # Preserve the exact existing property types, enum, min lengths and nested
+    # permission contract, as well as local default/legacy parsing semantics.
+    assert schema == {**original, "required": list(original["properties"])}
+    assert WorkerOutputPayload.model_json_schema() == original
+    assert set(original["required"]) == {"status", "summary"}
+    legacy = WorkerOutputPayload.model_validate(
+        {"status": "implemented", "summary": "done"}
+    )
+    assert legacy.blockers == legacy.requested_permissions == legacy.suggested_verification == []
+    complete = WorkerOutputPayload.model_validate({
+        "status": "blocked",
+        "summary": "requires a decision",
+        "blockers": ["missing input"],
+        "requested_permissions": [{"capability": "read", "reason": "need input"}],
+        "suggested_verification": [],
+    })
+    assert complete.requested_permissions[0].capability == "read"
+
+
 def test_codex_adapter_uses_fail_closed_sdk_controls(tmp_path: Path):
     adapter = CodexWorkerAdapter(bindings_loader=bindings)
     result = adapter.start(request(), workspace=tmp_path)
@@ -195,6 +245,7 @@ class FakeTurn:
 
 class CheckpointThread(FakeThread):
     def turn(self, message, **kwargs):
+        assert_strict_output_schema(kwargs["output_schema"])
         self.owner.run_message = message
         self.owner.run_kwargs = kwargs
         self.owner.turn = FakeTurn()

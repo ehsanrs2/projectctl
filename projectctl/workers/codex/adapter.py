@@ -260,6 +260,16 @@ class CodexWorkerAdapter:
             )
 
     @staticmethod
+    def _output_schema() -> dict:
+        # Codex sends this schema to strict Structured Outputs, which requires
+        # every property to be required even when its local Pydantic field has
+        # a default. Keep the existing local payload/result parsing contract.
+        # Nested PermissionRequest objects already require all their fields.
+        schema = WorkerOutputPayload.model_json_schema()
+        schema["required"] = list(schema["properties"])
+        return schema
+
+    @staticmethod
     def _turn_kwargs(
         request: WorkerRequest,
         *,
@@ -270,7 +280,7 @@ class CodexWorkerAdapter:
             "approval_mode": approval,
             "cwd": None,
             "model": request.worker.actual_model,
-            "output_schema": WorkerOutputPayload.model_json_schema(),
+            "output_schema": CodexWorkerAdapter._output_schema(),
             "sandbox": sandbox,
         }
 
